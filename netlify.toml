@@ -1,0 +1,15 @@
+# Netlify config: static site + serverless CMS proxy.
+# The frontend calls the same-origin path /api/cms, which we redirect to the
+# bundled function so there is no cross-origin (CORS) request from the browser.
+
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/api/cms"
+  to = "/.netlify/functions/cms"
+  status = 200

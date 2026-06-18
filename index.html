@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>INFINITE — Facility Assessment Snapshot Generator</title>
+
+<!-- PDF engine -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<!-- Word (.docx) engine (bonus) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/docx/8.5.0/docx.umd.min.js"></script>
+
+<style>
+  :root{
+    --magenta:#E6007E;       /* INFINITE mark */
+    --magenta-deep:#B80064;
+    --ink:#16233B;           /* MEDELITE navy */
+    --ink-soft:#34435f;
+    --line:#e4e8f0;
+    --slate:#f4f6fa;
+    --card:#ffffff;
+    --good:#1f9d6b;
+    --warn:#d9822b;
+    --bad:#cf3b4c;
+    --muted:#7a8699;
+    --shadow:0 1px 2px rgba(22,35,59,.06), 0 8px 28px rgba(22,35,59,.07);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"Segoe UI",-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;
+    background:var(--slate); color:var(--ink); line-height:1.45;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 22px 80px}
+  .grid{display:grid;grid-template-columns:380px 1fr;gap:26px;align-items:start}
+  @media (max-width:920px){.grid{grid-template-columns:1fr}}
+
+  /* ---- App banner (also reproduced in exports) ---- */
+  .appbar{
+    display:flex;align-items:center;justify-content:space-between;
+    gap:18px;padding:18px 22px;background:var(--card);
+    border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
+    margin-bottom:24px;
+  }
+  .brand{display:flex;align-items:center;gap:14px}
+  .brandmark{display:flex;flex-direction:column;line-height:1}
+  .infinite{
+    font-weight:800;letter-spacing:.14em;font-size:30px;
+    background:linear-gradient(90deg,var(--magenta),#8e2de2 60%,var(--ink));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .managed{font-size:11px;letter-spacing:.18em;color:var(--ink-soft);font-weight:600;margin-top:4px}
+  .managed b{color:var(--magenta-deep)}
+  .appbar .titleblock{text-align:right}
+  .appbar .titleblock h1{font-size:15px;letter-spacing:.16em;margin:0;font-weight:700}
+  .appbar .titleblock .state{
+    display:inline-block;margin-top:6px;font-weight:800;font-size:13px;letter-spacing:.1em;
+    color:#fff;background:var(--ink);border-radius:6px;padding:2px 10px;
+  }
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:22px}
+  .card + .card{margin-top:22px}
+  .card h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 16px}
+
+  label{display:block;font-size:12px;font-weight:600;color:var(--ink-soft);margin:0 0 5px}
+  .hint{font-weight:400;color:var(--muted)}
+  input,select{
+    width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;
+    font-size:14px;color:var(--ink);background:#fff;font-family:inherit;
+  }
+  input:focus,select:focus{outline:none;border-color:var(--magenta);box-shadow:0 0 0 3px rgba(230,0,126,.12)}
+  .field{margin-bottom:14px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+  .ccnbar{display:flex;gap:10px}
+  .ccnbar input{font-size:16px;letter-spacing:.06em;font-weight:600}
+  button{
+    font-family:inherit;font-weight:700;font-size:14px;border:none;border-radius:9px;
+    padding:11px 16px;cursor:pointer;transition:transform .04s ease,filter .15s ease;
+  }
+  button:active{transform:translateY(1px)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .btn-primary{background:var(--magenta);color:#fff}
+  .btn-primary:hover{filter:brightness(1.05)}
+  .btn-ghost{background:#eef1f7;color:var(--ink)}
+  .btn-ink{background:var(--ink);color:#fff}
+  .btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+
+  .status{font-size:13px;margin-top:12px;min-height:18px}
+  .status.err{color:var(--bad);font-weight:600}
+  .status.ok{color:var(--good);font-weight:600}
+  .status.load{color:var(--ink-soft)}
+  .spinner{display:inline-block;width:13px;height:13px;border:2px solid #cfd6e4;border-top-color:var(--magenta);border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:7px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ---- Snapshot table preview ---- */
+  .snap h2.snaptitle{text-align:center;letter-spacing:.18em;font-size:15px;color:var(--ink);text-transform:none;margin-bottom:2px}
+  .snap .snapstate{text-align:center;font-weight:800;color:var(--ink-soft);letter-spacing:.1em;margin:0 0 16px}
+  table.snaptable{width:100%;border-collapse:collapse;font-size:13.5px}
+  table.snaptable td{border:1px solid var(--line);padding:9px 13px;vertical-align:top}
+  table.snaptable td.k{font-weight:700;width:46%;color:var(--ink)}
+  table.snaptable td.v{color:var(--ink-soft)}
+  table.snaptable tr.section td{
+    background:var(--ink);color:#fff;font-weight:700;letter-spacing:.06em;
+    font-size:11px;text-transform:uppercase;border-color:var(--ink);
+  }
+  .stars{color:var(--magenta);font-weight:800;letter-spacing:1px}
+  .stars .dim{color:#d9d9e3}
+  .placeholder{color:var(--muted);text-align:center;padding:50px 10px;font-size:14px}
+
+  /* ---- Metric cards (bonus) ---- */
+  .metricwrap{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  @media (max-width:560px){.metricwrap{grid-template-columns:1fr}}
+  .metric{border:1px solid var(--line);border-radius:11px;padding:14px 15px;background:#fcfdff}
+  .metric .ml{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  .metric .mv{font-size:26px;font-weight:800;margin:6px 0 2px;color:var(--ink)}
+  .metric .cmp{font-size:12px;color:var(--ink-soft)}
+  .metric .cmp .chip{display:inline-block;padding:1px 7px;border-radius:20px;font-weight:700;font-size:11px;margin-left:4px}
+  .chip.better{background:rgba(31,157,107,.13);color:var(--good)}
+  .chip.worse{background:rgba(207,59,76,.12);color:var(--bad)}
+  .chip.flat{background:#eef1f7;color:var(--ink-soft)}
+
+  .src{font-size:12px;color:var(--muted);margin-top:16px}
+  .src a{color:var(--magenta-deep);font-weight:600}
+  .footnote{font-size:11px;color:var(--muted);margin-top:18px;border-top:1px solid var(--line);padding-top:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ===== Brand banner (mirrors the export header) ===== -->
+  <div class="appbar">
+    <div class="brand">
+      <div class="brandmark">
+        <span class="infinite">INFINITE</span>
+        <span class="managed">MANAGED BY <b>MEDELITE</b></span>
+      </div>
+    </div>
+    <div class="titleblock">
+      <h1>FACILITY ASSESSMENT SNAPSHOT</h1>
+      <span class="state" id="bannerState">—</span>
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <!-- ===================== LEFT: controls ===================== -->
+    <div>
+      <div class="card">
+        <h2>Facility Lookup</h2>
+        <label for="ccn">CCN <span class="hint">(CMS Certification Number)</span></label>
+        <div class="ccnbar">
+          <input id="ccn" placeholder="e.g. 686123" inputmode="numeric" autocomplete="off" />
+          <button class="btn-primary" id="fetchBtn">Fetch</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn-ghost" id="sampleBtn">Load sample · 686123</button>
+        </div>
+        <div class="status load" id="status"></div>
+      </div>
+
+      <div class="card">
+        <h2>Operational Inputs</h2>
+        <div class="field">
+          <label for="nameOverride">Facility name override <span class="hint">(optional)</span></label>
+          <input id="nameOverride" placeholder="Defaults to CMS legal name" autocomplete="off" />
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="emr">EMR</label>
+            <input id="emr" placeholder="PCC, MatrixCare…" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="census">Current census</label>
+            <input id="census" placeholder="112" inputmode="numeric" autocomplete="off" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="patientType">Type of patient</label>
+          <input id="patientType" placeholder="Long-term &amp; Short-term" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="prevCoverage">Previous coverage from Medelite</label>
+          <select id="prevCoverage">
+            <option value="">—</option>
+            <option>Yes</option>
+            <option>No</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="prevPerf">Previous provider performance from Medelite</label>
+          <input id="prevPerf" placeholder="About 30 patients/day" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="medCoverage">Medical coverage</label>
+          <input id="medCoverage" placeholder="Optometry, PCP, Podiatry" autocomplete="off" />
+        </div>
+        <div class="btn-row">
+          <button class="btn-ink" id="pdfBtn" disabled>Download PDF</button>
+          <button class="btn-ghost" id="docxBtn" disabled>Download Word</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== RIGHT: live snapshot ===================== -->
+    <div class="card snap">
+      <h2 class="snaptitle">FACILITY ASSESSMENT SNAPSHOT</h2>
+      <p class="snapstate" id="snapState"></p>
+      <div id="preview">
+        <div class="placeholder">Enter a CCN and press <b>Fetch</b>, or load the sample, to build the snapshot.</div>
+      </div>
+      <div id="metrics"></div>
+      <div class="src" id="srcLink"></div>
+      <div class="footnote">
+        Public data sourced live from the CMS Provider Data Catalog. Operational fields are entered manually.
+        Figures reflect the most recent CMS refresh available at time of lookup.
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* =======================================================================
+   Facility Assessment Snapshot Generator
+   Architecture (client-only, zero-backend):
+     1. DATA ENGINE  -> CMS Provider Data Catalog datastore/query API
+     2. STATE        -> single `model` object merging API + manual inputs
+     3. RENDER       -> live snapshot table + metric cards
+     4. EXPORT       -> jsPDF (print-ready PDF w/ live hyperlink) + docx
+   ======================================================================= */
+
+const API = "https://data.cms.gov/provider-data/api/1/datastore/query";
+const DS = {
+  provider: "4pq5-n9py",   // Provider Information (ratings, beds, address)
+  claims:   "ijh5-nb2v",   // Medicare Claims Quality Measures (hosp/ED)
+  averages: "xcdc-v8bm",   // State & US Averages
+};
+
+let model = null; // holds the merged dataset for the current facility
+
+/* ---------- small helpers ---------- */
+const $ = id => document.getElementById(id);
+const norm = s => String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9]/g, "");
+
+// Resolve a value from an API row by trying exact keys, then fuzzy substrings.
+function pick(row, exact = [], contains = []) {
+  if (!row) return null;
+  const keys = Object.keys(row);
+  for (const want of exact) {
+    const hit = keys.find(k => norm(k) === norm(want));
+    if (hit && row[hit] !== "" && row[hit] != null) return row[hit];
+  }
+  for (const frag of contains) {
+    const needles = Array.isArray(frag) ? frag.map(norm) : [norm(frag)];
+    const hit = keys.find(k => needles.every(n => norm(k).includes(n)));
+    if (hit && row[hit] !== "" && row[hit] != null) return row[hit];
+  }
+  return null;
+}
+
+/* The CMS Provider Data Catalog does NOT return Access-Control-Allow-Origin
+   headers, so a browser cannot call it directly (server-side calls are fine).
+   We therefore try the endpoint directly first — which succeeds when the page
+   is served from an allowed origin, behind a proxy, or in a CORS-relaxed
+   browser — and otherwise fall back through public CORS proxies. The sample
+   loader remains the guaranteed-offline path for the 686123 test case. */
+const PROXIES = [
+  u => `/api/cms?url=${encodeURIComponent(u)}`,                            // same-origin serverless proxy (Vercel/Netlify) — reliable
+  u => u,                                                                  // direct (allowed origins / CORS-relaxed browser)
+  u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,      // public fallbacks (best-effort, e.g. GitHub Pages)
+  u => `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(u)}`,
+  u => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+];
+
+async function cmsQuery(dataset, conditions = [], limit = 50) {
+  const params = new URLSearchParams();
+  conditions.forEach((c, i) => {
+    params.append(`conditions[${i}][property]`, c.property);
+    params.append(`conditions[${i}][value]`, c.value);
+    params.append(`conditions[${i}][operator]`, c.operator || "=");
+  });
+  params.append("limit", limit);
+  const url = `${API}/${dataset}/0?${params.toString()}`;
+
+  let lastErr;
+  for (const wrap of PROXIES) {
+    try {
+      const res = await fetch(wrap(url), { headers: { Accept: "application/json" } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data && Array.isArray(data.results)) return data.results;
+      throw new Error("unexpected payload");
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error("CMS unreachable");
+}
+
+/* ---------- status line ---------- */
+function setStatus(msg, kind = "load") {
+  const el = $("status");
+  el.className = "status " + kind;
+  el.innerHTML = (kind === "load" && msg) ? `<span class="spinner"></span>${msg}` : msg;
+}
+
+/* ---------- numbers / formatting ---------- */
+function toNum(v) { const n = parseFloat(String(v).replace(/[^0-9.\-]/g, "")); return isNaN(n) ? null : n; }
+function pct(v) { const n = toNum(v); return n == null ? "—" : `${n.toFixed(1)}%`; }
+function rate(v) { const n = toNum(v); return n == null ? "—" : n.toFixed(2); }
+function starStr(v) {
+  const n = toNum(v);
+  if (n == null) return `<span class="dim">Not rated</span>`;
+  const full = Math.max(0, Math.min(5, Math.round(n)));
+  return `<span class="stars">${"★".repeat(full)}<span class="dim">${"★".repeat(5 - full)}</span></span> ${n}`;
+}
+
+/* =======================================================================
+   FETCH + ASSEMBLE
+   ======================================================================= */
+async function loadFacility(ccn) {
+  ccn = String(ccn).trim();
+  if (!/^[0-9A-Za-z]{6}$/.test(ccn)) {
+    setStatus("CCN must be a 6-character CMS Certification Number.", "err");
+    return;
+  }
+  setStatus("Querying CMS Provider Data Catalog…", "load");
+  $("pdfBtn").disabled = true; $("docxBtn").disabled = true;
+
+  try {
+    const provRows = await cmsQuery(DS.provider, [
+      { property: "cms_certification_number_ccn", value: ccn, operator: "=" },
+    ], 1);
+
+    if (!provRows.length) {
+      setStatus(`No CMS facility found for CCN ${ccn}. Double-check the number.`, "err");
+      $("preview").innerHTML = `<div class="placeholder">No facility on file for <b>${ccn}</b>.</div>`;
+      $("metrics").innerHTML = ""; $("srcLink").innerHTML = "";
+      model = null; return;
+    }
+
+    const p = provRows[0];
+    const state =
+      pick(p, ["state","provider_state"], [["state"]]) || "";
+    const m = {
+      ccn,
+      state: String(state).toUpperCase().slice(0, 2),
+      legalName: pick(p, ["provider_name","legal_business_name"], [["provider","name"]]) || "",
+      address: [
+        pick(p, ["provider_address"], [["address"]]),
+        pick(p, ["citytown","city_town","city"], [["city"]]),
+        state,
+      ].filter(Boolean).join(", "),
+      beds: pick(p, ["number_of_certified_beds"], [["certified","beds"]]),
+      overall: pick(p, ["overall_rating"], [["overall","rating"]]),
+      health: pick(p, ["health_inspection_rating"], [["health","inspection","rating"]]),
+      staffing: pick(p, ["staffing_rating"], [["staffing","rating"]]),
+      quality: pick(p, ["qm_rating"], [["qm","rating"]]),
+      metrics: null,
+    };
+
+    // ---- BONUS: claims metrics + averages (best-effort, never blocks core) ----
+    setStatus("Pulling hospitalization & ED measures…", "load");
+    try { m.metrics = await loadMetrics(ccn, m.state); }
+    catch (e) { console.warn("metrics unavailable", e); m.metrics = null; }
+
+    model = m;
+    syncManualPlaceholders(m);
+    render();
+    $("pdfBtn").disabled = false; $("docxBtn").disabled = false;
+    setStatus(`Loaded: ${m.legalName || ccn}`, "ok");
+  } catch (e) {
+    console.error(e);
+    setStatus("Could not reach the CMS API (network/CORS). Try again, or use the sample loader.", "err");
+  }
+}
+
+/* The four claims measures, matched by description so we don't depend on
+   volatile numeric measure codes. */
+/* avgFrag fragments are matched against the State & US Averages column names,
+   which CMS TRUNCATES with a hash suffix when long (e.g. "...outpatient_em_d911",
+   "...per_1000_l_de9d"). So fragments here deliberately avoid words that get
+   chopped ("emergency"/"department"/"long" can be cut). descFrag matches the
+   full, untruncated measure_description text in the claims dataset. */
+const MEASURES = [
+  { key:"ssHosp", label:"Short Term Hospitalization", unit:"pct",
+    avgFrag:[["short","rehospitalized"]],
+    descFrag:[["short","rehospitalized"],["short","readmitt"]] },
+  { key:"ssED", label:"STR ED Visit", unit:"pct",
+    avgFrag:[["short","outpatient"]],
+    descFrag:[["short","emergency","department"],["short","outpatient","emergency"]] },
+  { key:"ltHosp", label:"LT Hospitalization", unit:"rate",
+    avgFrag:[["hospitalizations","1000"]],
+    descFrag:[["hospitalizations","1000","long"]] },
+  { key:"ltED", label:"ED Visit", unit:"rate",
+    avgFrag:[["outpatient","emergency","1000"]],
+    descFrag:[["emergency","department","1000","long"]] },
+];
+
+async function loadMetrics(ccn, state) {
+  const [claimRows, stRows, natRows] = await Promise.all([
+    cmsQuery(DS.claims, [{ property:"cms_certification_number_ccn", value:ccn, operator:"=" }], 60),
+    state ? cmsQuery(DS.averages, [{ property:"state_or_nation", value:state, operator:"=" }], 5) : Promise.resolve([]),
+    cmsQuery(DS.averages, [{ property:"state_or_nation", value:"NATION", operator:"=" }], 5),
+  ]);
+  const stateRow = stRows[0] || null;
+  const natRow = natRows[0] || null;
+  if (!claimRows.length && !stateRow && !natRow) return null;
+
+  const out = {};
+  for (const def of MEASURES) {
+    // facility value from claims rows (prefer adjusted, fall back observed)
+    const row = claimRows.find(r => {
+      const d = norm(pick(r, ["measure_description"], [["measure","description"]]) || "");
+      return def.descFrag.some(frag => frag.every(t => d.includes(norm(t))));
+    });
+    const facility = row
+      ? (pick(row, ["adjusted_score"], [["adjusted","score"]]) ??
+         pick(row, ["observed_score"], [["observed","score"]]))
+      : null;
+    const nat = natRow ? pick(natRow, [], def.avgFrag) : null;
+    const st  = stateRow ? pick(stateRow, [], def.avgFrag) : null;
+    out[def.key] = { def, facility, nat, st };
+  }
+  return out;
+}
+
+/* prefill manual placeholders with sensible echoes (does not overwrite typed values) */
+function syncManualPlaceholders(m) {
+  if (!$("nameOverride").value) $("nameOverride").placeholder = m.legalName || "CMS legal name";
+}
+
+/* =======================================================================
+   RENDER
+   ======================================================================= */
+function manual() {
+  return {
+    name: $("nameOverride").value.trim() || (model ? model.legalName : ""),
+    emr: $("emr").value.trim(),
+    census: $("census").value.trim(),
+    patientType: $("patientType").value.trim(),
+    prevCoverage: $("prevCoverage").value,
+    prevPerf: $("prevPerf").value.trim(),
+    medCoverage: $("medCoverage").value.trim(),
+  };
+}
+const dash = v => (v === "" || v == null) ? "—" : v;
+
+function render() {
+  if (!model) return;
+  const man = manual();
+  $("bannerState").textContent = model.state || "—";
+  $("snapState").textContent = model.state || "";
+
+  const rows = [
+    ["Name of Facility", dash(man.name)],
+    ["Location", dash(model.address)],
+    ["EMR", dash(man.emr)],
+    ["Census Capacity", dash(model.beds)],
+    ["Current Census", dash(man.census)],
+    ["Type of Patient", dash(man.patientType)],
+    ["Previous Coverage from Medelite", dash(man.prevCoverage)],
+    ["Previous Provider Performance from Medelite", dash(man.prevPerf)],
+    ["Medical Coverage", dash(man.medCoverage)],
+  ];
+
+  let html = `<table class="snaptable"><tbody>`;
+  rows.forEach(([k, v]) => { html += `<tr><td class="k">${k}</td><td class="v">${v}</td></tr>`; });
+  html += `<tr class="section"><td colspan="2">CMS Five-Star Ratings</td></tr>`;
+  html += `<tr><td class="k">Overall Star Rating</td><td class="v">${starStr(model.overall)}</td></tr>`;
+  html += `<tr><td class="k">Health Inspection</td><td class="v">${starStr(model.health)}</td></tr>`;
+  html += `<tr><td class="k">Staffing</td><td class="v">${starStr(model.staffing)}</td></tr>`;
+  html += `<tr><td class="k">Quality of Resident Care</td><td class="v">${starStr(model.quality)}</td></tr>`;
+  html += `</tbody></table>`;
+  $("preview").innerHTML = html;
+
+  renderMetrics();
+
+  const url = careCompareUrl(model.ccn, model.state);
+  $("srcLink").innerHTML = `Source · <a href="${url}" target="_blank" rel="noopener">Medicare Care Compare profile for CCN ${model.ccn} ↗</a>`;
+}
+
+function careCompareUrl(ccn, state) {
+  let u = `https://www.medicare.gov/care-compare/details/nursing-home/${ccn}/view-all`;
+  if (state) u += `?state=${state}`;
+  return u;
+}
+
+function cmpChip(facility, ref, unit) {
+  const f = toNum(facility), r = toNum(ref);
+  if (f == null || r == null) return "";
+  // For both hospitalization and ED measures, lower is better.
+  if (f < r) return `<span class="chip better">below</span>`;
+  if (f > r) return `<span class="chip worse">above</span>`;
+  return `<span class="chip flat">equal</span>`;
+}
+
+function renderMetrics() {
+  const M = model.metrics;
+  const host = $("metrics");
+  if (!M) { host.innerHTML = ""; return; }
+  const fmt = (v, unit) => unit === "pct" ? pct(v) : rate(v);
+
+  let cards = "";
+  for (const def of MEASURES) {
+    const d = M[def.key]; if (!d) continue;
+    const nat = d.nat != null ? `Nat ${fmt(d.nat, def.unit)} ${cmpChip(d.facility, d.nat, def.unit)}` : "";
+    const st  = d.st  != null ? ` · St ${fmt(d.st, def.unit)}` : "";
+    cards += `
+      <div class="metric">
+        <div class="ml">${def.label}</div>
+        <div class="mv">${fmt(d.facility, def.unit)}</div>
+        <div class="cmp">${nat}${st}</div>
+      </div>`;
+  }
+  host.innerHTML = cards
+    ? `<h2 style="margin:26px 0 12px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)">Hospitalization &amp; ED Measures</h2>
+       <div class="metricwrap">${cards}</div>`
+    : "";
+}
+
+/* =======================================================================
+   EXPORT — PDF (print-ready, with live Care Compare hyperlink)
+   ======================================================================= */
+function buildRows() {
+  const man = manual();
+  const s = v => (v === "" || v == null) ? "—" : String(v);
+  // Reference report shows the bare 1-5 number; also jsPDF's standard Helvetica
+  // cannot render the ★ glyph, so keep exports to plain numerals.
+  const st = v => { const n = toNum(v); return n == null ? "Not rated" : `${n} / 5`; };
+  const base = [
+    ["Name of Facility", s(man.name)],
+    ["Location", s(model.address)],
+    ["EMR", s(man.emr)],
+    ["Census Capacity", s(model.beds)],
+    ["Current Census", s(man.census)],
+    ["Type of Patient", s(man.patientType)],
+    ["Previous Coverage from Medelite", s(man.prevCoverage)],
+    ["Previous Provider Performance from Medelite", s(man.prevPerf)],
+    ["Medical Coverage", s(man.medCoverage)],
+    ["Overall Star Rating", st(model.overall)],
+    ["Health Inspection", st(model.health)],
+    ["Staffing", st(model.staffing)],
+    ["Quality of Resident Care", st(model.quality)],
+  ];
+  if (model.metrics) {
+    const M = model.metrics;
+    const fmt = (v, u) => v == null ? "—" : (u === "pct" ? pct(v) : rate(v));
+    const labels = {
+      ssHosp:["Short Term Hospitalization","STR National Avg. for Hospitalization","STR State National Avg. for Hospitalization"],
+      ssED:["STR ED Visit","STR ED Visits National Avg.","STR ED Visits State Avg."],
+      ltHosp:["LT Hospitalization","LT National Avg. for Hospitalization","LT State National Avg. for Hospitalization"],
+      ltED:["ED Visit","LT ED Visits National Avg.","LT ED Visits State Avg."],
+    };
+    for (const def of MEASURES) {
+      const d = M[def.key]; const L = labels[def.key]; if (!d) continue;
+      base.push([L[0], fmt(d.facility, def.unit)]);
+      base.push([L[1], fmt(d.nat, def.unit)]);
+      base.push([L[2], fmt(d.st, def.unit)]);
+    }
+  }
+  return base;
+}
+
+function exportPDF() {
+  if (!model) return;
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: "pt", format: "letter" });
+  const W = doc.internal.pageSize.getWidth();
+  const cx = W / 2;
+
+  // --- branded header (hardcoded INFINITE wordmark) ---
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(26);
+  doc.setTextColor(230, 0, 126);            // magenta INFINITE
+  doc.text("INFINITE", cx, 56, { align: "center" });
+  doc.setFontSize(9);
+  doc.setTextColor(52, 67, 95);
+  doc.text("MANAGED BY MEDELITE", cx, 70, { align: "center" });
+
+  doc.setDrawColor(228, 232, 240);
+  doc.line(56, 84, W - 56, 84);
+
+  doc.setFontSize(13);
+  doc.setTextColor(22, 35, 59);
+  doc.text("FACILITY ASSESSMENT SNAPSHOT", cx, 106, { align: "center", charSpace: 1.5 });
+  doc.setFontSize(11);
+  doc.text(model.state || "", cx, 122, { align: "center" });
+
+  // --- table ---
+  doc.autoTable({
+    startY: 138,
+    margin: { left: 56, right: 56 },
+    head: [],
+    body: buildRows(),
+    theme: "grid",
+    styles: { font: "helvetica", fontSize: 10, cellPadding: 5, lineColor: [228,232,240], lineWidth: 0.5, textColor: [40,55,80] },
+    columnStyles: { 0: { fontStyle: "bold", cellWidth: 250, textColor: [22,35,59] }, 1: { cellWidth: "auto" } },
+  });
+
+  // --- live source hyperlink (required) ---
+  const url = careCompareUrl(model.ccn, model.state);
+  let y = doc.lastAutoTable.finalY + 26;
+  if (y > doc.internal.pageSize.getHeight() - 60) { doc.addPage(); y = 60; }
+  doc.setFontSize(9);
+  doc.setTextColor(120, 134, 153);
+  doc.text("Public data source (CMS Medicare Care Compare):", 56, y);
+  doc.setTextColor(184, 0, 100);
+  doc.textWithLink(url, 56, y + 14, { url });
+
+  const name = (manual().name || model.ccn).replace(/[^\w\-]+/g, "_");
+  doc.save(`Facility_Assessment_${name}.pdf`);
+}
+
+/* =======================================================================
+   EXPORT — Word (.docx)  [bonus]
+   ======================================================================= */
+async function exportDOCX() {
+  if (!model || !window.docx) return;
+  const d = window.docx;
+  const ink = "16233B", mag = "E6007E", soft = "34435F";
+
+  const banner = [
+    new d.Paragraph({ alignment: d.AlignmentType.CENTER,
+      children: [ new d.TextRun({ text: "INFINITE", bold: true, size: 48, color: mag }) ] }),
+    new d.Paragraph({ alignment: d.AlignmentType.CENTER,
+      children: [ new d.TextRun({ text: "MANAGED BY MEDELITE", size: 16, color: soft, bold: true }) ] }),
+    new d.Paragraph({ alignment: d.AlignmentType.CENTER, spacing: { before: 160 },
+      children: [ new d.TextRun({ text: "FACILITY ASSESSMENT SNAPSHOT", bold: true, size: 26, color: ink }) ] }),
+    new d.Paragraph({ alignment: d.AlignmentType.CENTER,
+      children: [ new d.TextRun({ text: model.state || "", bold: true, size: 20, color: soft }) ] }),
+    new d.Paragraph({ text: "" }),
+  ];
+
+  const cell = (text, bold) => new d.TableCell({
+    width: { size: 50, type: d.WidthType.PERCENTAGE },
+    children: [ new d.Paragraph({ children: [ new d.TextRun({ text: String(text), bold: !!bold, color: bold ? ink : soft }) ] }) ],
+  });
+  const table = new d.Table({
+    width: { size: 100, type: d.WidthType.PERCENTAGE },
+    rows: buildRows().map(([k, v]) => new d.TableRow({ children: [ cell(k, true), cell(v, false) ] })),
+  });
+
+  const url = careCompareUrl(model.ccn, model.state);
+  const link = new d.Paragraph({ spacing: { before: 240 }, children: [
+    new d.TextRun({ text: "Public data source (CMS Medicare Care Compare): ", color: soft, size: 18 }),
+    new d.ExternalHyperlink({ link: url, children: [ new d.TextRun({ text: url, style: "Hyperlink" }) ] }),
+  ]});
+
+  const docx = new d.Document({ sections: [{ children: [ ...banner, table, link ] }] });
+  const blob = await d.Packer.toBlob(docx);
+  const name = (manual().name || model.ccn).replace(/[^\w\-]+/g, "_");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `Facility_Assessment_${name}.docx`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* =======================================================================
+   SAMPLE LOADER — lets reviewers see the full flow even if the API is
+   blocked by sandbox CORS. Mirrors the Kendall Lakes (686123) test case.
+   ======================================================================= */
+function loadSample() {
+  model = {
+    ccn: "686123", state: "FL",
+    legalName: "Kendall Lakes Healthcare and Rehab Center",
+    address: "5280 SW 157th Ave, Miami, FL",
+    beds: 120, overall: 1, health: 1, staffing: 2, quality: 4,
+    metrics: {
+      ssHosp:{ def:MEASURES[0], facility:18.7, nat:21.5, st:23.8 },
+      ssED:  { def:MEASURES[1], facility:13.9, nat:11.6, st:9.3 },
+      ltHosp:{ def:MEASURES[2], facility:1.86, nat:1.65, st:1.95 },
+      ltED:  { def:MEASURES[3], facility:6.94, nat:1.65, st:1.21 },
+    },
+  };
+  $("ccn").value = "686123";
+  if (!$("emr").value) $("emr").value = "PCC";
+  if (!$("census").value) $("census").value = "112";
+  if (!$("patientType").value) $("patientType").value = "Long-term & Short-term";
+  if (!$("prevCoverage").value) $("prevCoverage").value = "Yes";
+  if (!$("prevPerf").value) $("prevPerf").value = "About 30 patients/day";
+  if (!$("medCoverage").value) $("medCoverage").value = "Optometry, PCP, Podiatry";
+  syncManualPlaceholders(model);
+  render();
+  $("pdfBtn").disabled = false; $("docxBtn").disabled = false;
+  setStatus("Sample loaded (offline data for CCN 686123).", "ok");
+}
+
+/* ---------- wiring ---------- */
+$("fetchBtn").addEventListener("click", () => loadFacility($("ccn").value));
+$("ccn").addEventListener("keydown", e => { if (e.key === "Enter") loadFacility($("ccn").value); });
+$("sampleBtn").addEventListener("click", loadSample);
+$("pdfBtn").addEventListener("click", exportPDF);
+$("docxBtn").addEventListener("click", exportDOCX);
+["nameOverride","emr","census","patientType","prevCoverage","prevPerf","medCoverage"]
+  .forEach(id => $(id).addEventListener("input", () => { if (model) render(); }));
+</script>
+</body>
+</html>
