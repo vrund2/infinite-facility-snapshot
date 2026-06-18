@@ -8,8 +8,6 @@
 <!-- PDF engine -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<!-- Word (.docx) engine (bonus) -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/docx/8.5.0/docx.umd.min.js"></script>
 
 <style>
   :root{
@@ -199,7 +197,6 @@
         </div>
         <div class="btn-row">
           <button class="btn-ink" id="pdfBtn" disabled>Download PDF</button>
-          <button class="btn-ghost" id="docxBtn" disabled>Download Word</button>
         </div>
       </div>
     </div>
@@ -229,7 +226,7 @@
      1. DATA ENGINE  -> CMS Provider Data Catalog datastore/query API
      2. STATE        -> single `model` object merging API + manual inputs
      3. RENDER       -> live snapshot table + metric cards
-     4. EXPORT       -> jsPDF (print-ready PDF w/ live hyperlink) + docx
+     4. EXPORT       -> jsPDF (print-ready PDF w/ live hyperlink)
    ======================================================================= */
 
 const API = "https://data.cms.gov/provider-data/api/1/datastore/query";
@@ -326,7 +323,7 @@ async function loadFacility(ccn) {
     return;
   }
   setStatus("Querying CMS Provider Data Catalog…", "load");
-  $("pdfBtn").disabled = true; $("docxBtn").disabled = true;
+  $("pdfBtn").disabled = true;
 
   try {
     const provRows = await cmsQuery(DS.provider, [
@@ -368,7 +365,7 @@ async function loadFacility(ccn) {
     model = m;
     syncManualPlaceholders(m);
     render();
-    $("pdfBtn").disabled = false; $("docxBtn").disabled = false;
+    $("pdfBtn").disabled = false;
     setStatus(`Loaded: ${m.legalName || ccn}`, "ok");
   } catch (e) {
     console.error(e);
@@ -614,51 +611,6 @@ function exportPDF() {
 }
 
 /* =======================================================================
-   EXPORT — Word (.docx)  [bonus]
-   ======================================================================= */
-async function exportDOCX() {
-  if (!model || !window.docx) return;
-  const d = window.docx;
-  const ink = "16233B", mag = "E6007E", soft = "34435F";
-
-  const banner = [
-    new d.Paragraph({ alignment: d.AlignmentType.CENTER,
-      children: [ new d.TextRun({ text: "INFINITE", bold: true, size: 48, color: mag }) ] }),
-    new d.Paragraph({ alignment: d.AlignmentType.CENTER,
-      children: [ new d.TextRun({ text: "MANAGED BY MEDELITE", size: 16, color: soft, bold: true }) ] }),
-    new d.Paragraph({ alignment: d.AlignmentType.CENTER, spacing: { before: 160 },
-      children: [ new d.TextRun({ text: "FACILITY ASSESSMENT SNAPSHOT", bold: true, size: 26, color: ink }) ] }),
-    new d.Paragraph({ alignment: d.AlignmentType.CENTER,
-      children: [ new d.TextRun({ text: model.state || "", bold: true, size: 20, color: soft }) ] }),
-    new d.Paragraph({ text: "" }),
-  ];
-
-  const cell = (text, bold) => new d.TableCell({
-    width: { size: 50, type: d.WidthType.PERCENTAGE },
-    children: [ new d.Paragraph({ children: [ new d.TextRun({ text: String(text), bold: !!bold, color: bold ? ink : soft }) ] }) ],
-  });
-  const table = new d.Table({
-    width: { size: 100, type: d.WidthType.PERCENTAGE },
-    rows: buildRows().map(([k, v]) => new d.TableRow({ children: [ cell(k, true), cell(v, false) ] })),
-  });
-
-  const url = careCompareUrl(model.ccn, model.state);
-  const link = new d.Paragraph({ spacing: { before: 240 }, children: [
-    new d.TextRun({ text: "Public data source (CMS Medicare Care Compare): ", color: soft, size: 18 }),
-    new d.ExternalHyperlink({ link: url, children: [ new d.TextRun({ text: url, style: "Hyperlink" }) ] }),
-  ]});
-
-  const docx = new d.Document({ sections: [{ children: [ ...banner, table, link ] }] });
-  const blob = await d.Packer.toBlob(docx);
-  const name = (manual().name || model.ccn).replace(/[^\w\-]+/g, "_");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `Facility_Assessment_${name}.docx`;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
-
-/* =======================================================================
    SAMPLE LOADER — lets reviewers see the full flow even if the API is
    blocked by sandbox CORS. Mirrors the Kendall Lakes (686123) test case.
    ======================================================================= */
@@ -684,7 +636,7 @@ function loadSample() {
   if (!$("medCoverage").value) $("medCoverage").value = "Optometry, PCP, Podiatry";
   syncManualPlaceholders(model);
   render();
-  $("pdfBtn").disabled = false; $("docxBtn").disabled = false;
+  $("pdfBtn").disabled = false;
   setStatus("Sample loaded (offline data for CCN 686123).", "ok");
 }
 
@@ -693,7 +645,6 @@ $("fetchBtn").addEventListener("click", () => loadFacility($("ccn").value));
 $("ccn").addEventListener("keydown", e => { if (e.key === "Enter") loadFacility($("ccn").value); });
 $("sampleBtn").addEventListener("click", loadSample);
 $("pdfBtn").addEventListener("click", exportPDF);
-$("docxBtn").addEventListener("click", exportDOCX);
 ["nameOverride","emr","census","patientType","prevCoverage","prevPerf","medCoverage"]
   .forEach(id => $(id).addEventListener("input", () => { if (model) render(); }));
 </script>

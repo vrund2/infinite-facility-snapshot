@@ -2,8 +2,8 @@
 
 A zero-backend micro-app that turns a CMS Certification Number (CCN) into a
 polished, print-ready facility assessment report. It pulls public CMS data
-live, merges it with manual operational inputs, and exports a clean PDF (and
-Word doc) carrying the **INFINITE — Managed by MEDELITE** branding.
+live, merges it with manual operational inputs, and exports a clean,
+print-ready PDF carrying the **INFINITE — Managed by MEDELITE** branding.
 
 The UI is a single static file (`index.html`) — no build step, no keys. The only
 server-side piece is a tiny serverless proxy (`/api/cms`) that exists solely to
@@ -27,7 +27,7 @@ add the CORS header CMS omits; see "CORS & the serverless proxy" below.
  │                     │                                       │
  │  4. RENDER     live snapshot table + metric cards           │
  │                     │                                       │
- │  5. EXPORT     jsPDF (PDF + live hyperlink)  /  docx (Word)  │
+ │  5. EXPORT     jsPDF (print-ready PDF + live hyperlink)      │
  └──────────────────────────────────────────────────────────┘
 ```
 
